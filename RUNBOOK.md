@@ -62,7 +62,7 @@ docker compose -f compose.yml run --rm --no-deps litestream ltx /data/rssf.db | 
 shows the newest LTX timestamp.
 
 ## Traefik route
-The route is provisioned in the devops repo (branch `feat/thermoasfalto-route`) for `api.rssf.lapslab.com.br` pointing to `http://uemaia-rssf:5000`, with `secure-headers` + rate limit. No Traefik labels are needed in this compose. The ESP32 receivers must be reflashed with `https://api.rssf.lapslab.com.br` (Ayrton updates them once the host resolves. The frontend lives at `rssf.lapslab.com.br` on Vercel and talks to this API via `VITE_API_BASE_URL`.).
+The route is provisioned in the devops repo (branch `feat/thermoasfalto-route`) for `rssf-api.lapslab.com.br` pointing to `http://uemaia-rssf:5000`, with `secure-headers` + rate limit. No Traefik labels are needed in this compose. The ESP32 receivers must be reflashed with `https://rssf-api.lapslab.com.br` (Ayrton updates them once the host resolves. The frontend lives at `rssf.lapslab.com.br` on Vercel and talks to this API via `VITE_API_BASE_URL`.).
 
 ## Integrity check
 ```sql
