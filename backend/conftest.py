@@ -1,9 +1,26 @@
 import os
+import sys
 import sqlite3
 import tempfile
+import pytest
 from pathlib import Path
 
+
+def _is_safe_reset_path(path: str) -> bool:
+    p = os.path.abspath(path)
+    tmp = os.path.abspath(tempfile.gettempdir())
+    return p.startswith(tmp + os.sep) or 'test' in os.path.basename(p).lower()
+
+
 _path = os.environ.get('RSSF_DB_PATH')
+if _path and not _is_safe_reset_path(_path) and os.environ.get('RSSF_ALLOW_DB_RESET') != '1':
+    print(
+        f"pytest: refusing to reset non-test database at {_path}; "
+        "set RSSF_ALLOW_DB_RESET=1 if this is intentional",
+        file=sys.stderr,
+    )
+    raise SystemExit(2)
+
 if not _path:
     fd, _path = tempfile.mkstemp(suffix='.db')
     os.close(fd)

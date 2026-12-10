@@ -128,6 +128,26 @@ class SQLiteIntegration(unittest.TestCase):
         r = self.client.get('/api/dashboard')
         self.assertEqual(r.status_code, 200)
 
+    def test_featured_periods_shape(self):
+        import re
+        rows = [
+            ('2026-04-10 23:59:59', 'gateway_node_1', 1, 40),
+            ('2026-04-10 23:29:59', 'gateway_node_1', 1, 42),
+            ('2026-04-11 00:00:00', 'gateway_node_1', 1, 41),
+            ('2026-04-12 09:00:00', 'gateway_node_1', 1, 41),
+            ('2026-04-12 09:30:00', 'gateway_node_1', 1, 42),
+            ('2026-04-12 10:00:00', 'gateway_node_1', 1, 43),
+        ]
+        self.conn.executemany('INSERT INTO medicoes (data_hora,gateway_id,sensor_id,temp_ds1) VALUES (?,?,?,?)', rows)
+        self.conn.commit()
+        r = self.client.get('/api/medicoes/cenarios?sensor_id=1&gateway_id=gateway_node_1&janela=continua')
+        self.assertEqual(r.status_code, 200)
+        data = r.get_json()
+        self.assertTrue(isinstance(data, list))
+        for period in data:
+            self.assertRegex(period['de'], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$')
+            self.assertRegex(period['ate'], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$')
+
     def test_csv_export_ordering(self):
         rows = [(i, datetime(2026, 4, 10, 12, 0), 85, -127, 30.125, None, 32, 33, -44) for i in range(1, 5)]
         self.conn.executemany('INSERT INTO medicoes (id,data_hora,temp_ds1,temp_ds2,temp_ds3,temp_ds4,temp_ds5,temp_ds6,rssi,sensor_id,gateway_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',

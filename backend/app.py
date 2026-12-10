@@ -8,6 +8,7 @@ import config
 app = Flask(__name__)
 
 # Fail fast if the database was never bootstrapped.
+# Note: `import app` requires an initialized DB (config.connect() runs here).
 _startup_conn = config.connect()
 _startup_conn.close()
 CORS(app)

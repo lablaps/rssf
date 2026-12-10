@@ -14,7 +14,7 @@ services:
       RSSF_DB_PATH: /data/rssf.db
     networks:
       - uemaia-prod
-    # readiness: /api/status is a real query but returns 200 always; acceptable as liveness
+    # readiness: /api/status is a real query; returns 500 when the DB fails
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/api/status', timeout=3)\""]
       interval: 30s

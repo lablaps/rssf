@@ -271,6 +271,10 @@ class MedicaoModel:
             for r in raw:
                 start = database_datetime(r[0])
                 end = database_datetime(r[1])
+                if start is not None and getattr(start, 'tzinfo', None) is not None:
+                    start = start.replace(tzinfo=None)
+                if end is not None and getattr(end, 'tzinfo', None) is not None:
+                    end = end.replace(tzinfo=None)
                 rows.append((start, end, r[2], r[3]))
             return featured_periods(rows, minimum_hours)
         finally:

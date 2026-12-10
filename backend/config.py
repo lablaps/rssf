@@ -1,6 +1,7 @@
 import os
 import re
 import sqlite3
+import urllib.parse
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -17,19 +18,22 @@ def connect(row_factory=None):
     Opens in read-write mode so a missing database file raises instead of
     silently creating an empty one (creation belongs to init_db.py).
     """
-    conn = sqlite3.connect(f'file:{DB_PATH}?mode=rw', uri=True, timeout=BUSY_TIMEOUT_MS / 1000)
+    uri = 'file:{}?mode=rw'.format(urllib.parse.quote(DB_PATH, safe='/'))
+    conn = sqlite3.connect(uri, uri=True, timeout=BUSY_TIMEOUT_MS / 1000)
+    # Fail fast with a clear error if the schema was never bootstrapped.
+    try:
+        conn.execute('SELECT 1 FROM medicoes LIMIT 1')
+    except sqlite3.OperationalError as exc:
+        if 'no such table' in str(exc):
+            raise RuntimeError(
+                f"Database schema missing at {DB_PATH}; run init_db.py first"
+            ) from exc
+        raise
     conn.execute('PRAGMA journal_mode=WAL')
     conn.execute(f'PRAGMA busy_timeout={BUSY_TIMEOUT_MS}')
     conn.execute('PRAGMA synchronous=NORMAL')
     if row_factory is not None:
         conn.row_factory = row_factory
-    # Fail fast with a clear error if the schema was never bootstrapped.
-    try:
-        conn.execute('SELECT 1 FROM medicoes LIMIT 1')
-    except sqlite3.OperationalError as exc:
-        raise RuntimeError(
-            f"Database schema missing at {DB_PATH}; run init_db.py first"
-        ) from exc
     return conn
 
 SERVER_HOST = '0.0.0.0'

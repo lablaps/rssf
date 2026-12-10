@@ -26,10 +26,10 @@ docker compose -f compose.yml up -d
 ```
 
 ## Restore (container-side)
-Stop `rssf` and `litestream` before restore:
+Stop `rssf` and `litestream` before restore. `--no-deps` is required so compose does not start `rssf` (which depends on) before the restore runs:
 ```bash
 docker compose -f compose.yml stop rssf
-docker compose -f compose.yml run --rm litestream restore -config /etc/litestream.yml /data/rssf.db
+docker compose -f compose.yml run --rm --no-deps litestream restore -config /etc/litestream.yml /data/rssf.db
 docker compose -f compose.yml start rssf
 ```
 
@@ -37,10 +37,22 @@ docker compose -f compose.yml start rssf
 Stop `rssf` and `litestream`. Load rows with explicit ids into SQLite. Verify `COUNT(*)`, `MIN/MAX(data_hora)` and `MAX(id)` against the dump. `sqlite_sequence` advances automatically after importing explicit ids (e.g. inserting 3/500/900 → next id 901), so no sequence reset is needed. Imported rows with NULL `data_hora` are kept in the table but not served by the time-series endpoints; reconcile `SELECT COUNT(*) FROM medicoes` vs `SELECT COUNT(*) FROM medicoes WHERE data_hora IS NOT NULL` after an import and decide whether to backfill or discard them.
 
 ## Verify replication
+`litestream status` is local-only and does not prove replication (it prints `ok` even with wrong Garage credentials).
+
+1. Log-based (must be empty):
 ```bash
-docker compose -f compose.yml run --rm litestream status
+docker compose -f compose.yml logs --since 30m litestream | grep -iE 'error|denied|forbidden|no such bucket'
 ```
-A silent Litestream is the main operational risk; check logs regularly.
+2. Authoritative, at the replica:
+```bash
+ssh srv2 'sudo docker exec uemaia-garage /garage bucket info rssf-backup'
+```
+`Objects` and `Size` must be non-zero and growing between two checks.
+3. Local generation sanity:
+```bash
+docker compose -f compose.yml run --rm --no-deps litestream ltx /data/rssf.db | tail -3
+```
+shows the newest LTX timestamp.
 
 ## Traefik route
 The route is provisioned in the devops repo (branch `feat/thermoasfalto-route`, commit `a41f142`) pointing to `http://uemaia-rssf:5000` with `secure-headers` + rate limit. No Traefik labels are needed in this compose.
