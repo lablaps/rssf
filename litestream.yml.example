@@ -1,0 +1,12 @@
+snapshot:
+  interval: 24h
+  retention: 720h
+dbs:
+  - path: /data/rssf.db
+    replica:
+      type: s3
+      bucket: rssf-backup
+      path: prod
+      endpoint: http://10.88.0.1:3900
+      region: garage
+      force-path-style: true

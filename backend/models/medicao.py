@@ -1,19 +1,36 @@
 # models/medicao.py
-from datetime import timedelta
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-import mysql.connector
-from config import DB_CONFIG
+import config
 from identity import canonical_gateway_id, gateway_query_values
 from featured_periods import featured_periods
 from monitoring import database_iso_utc, point_profile
+
+SAO_LUIS = ZoneInfo('America/Fortaleza')
+
+
+def _sl_now():
+    return datetime.now(SAO_LUIS).replace(tzinfo=None)
+
+
+def _sl_now_str():
+    return _sl_now().strftime('%Y-%m-%d %H:%M:%S')
+
 
 class MedicaoModel:
     SENSOR_COLUMNS = ('ds1', 'ds2', 'ds3', 'ds4', 'ds5', 'ds6')
 
     @staticmethod
+    def _connected(conn):
+        return conn is not None
+
+    @staticmethod
     def salvar(data, gateway_id):
-        # Ordem: gateway_id, id(sensor_id), s1, s2, s3, s4, s5, s6, rssi
+        now_str = _sl_now_str()
         values = (
+            now_str,
             gateway_id,
             data.get('senderAddress'),
             data.get('temp_ds1'), data.get('temp_ds2'),
@@ -25,39 +42,36 @@ class MedicaoModel:
         conn = None
         cursor = None
         try:
-            conn = mysql.connector.connect(**DB_CONFIG)
+            conn = config.connect()
             cursor = conn.cursor()
 
             sql = """INSERT INTO medicoes
-                     (gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi)
-                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+                     (data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
 
             cursor.execute(sql, values)
             conn.commit()
             return True
         except Exception as e:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 conn.rollback()
             raise e
         finally:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 if cursor:
                     cursor.close()
                 conn.close()
 
     @staticmethod
     def salvar_lote(data, gateway_id):
+        received_at = _sl_now()
         conn = None
         cursor = None
         try:
-            conn = mysql.connector.connect(**DB_CONFIG)
+            conn = config.connect()
             cursor = conn.cursor()
-            # Mesmo relogio/fuso de CURRENT_TIMESTAMP usado pelo INSERT legado.
-            # Uma unica referencia evita deslocamentos entre as leituras do lote.
-            cursor.execute('SELECT CURRENT_TIMESTAMP')
-            received_at = cursor.fetchone()[0]
             values = [
-                (received_at - timedelta(minutes=reading['idade_min']),
+                ((received_at - timedelta(minutes=reading['idade_min'])).strftime('%Y-%m-%d %H:%M:%S'),
                  gateway_id, data['senderAddress'],
                  *(reading[f'temp_ds{i}'] for i in range(1, 7)), data.get('rssi'))
                 for reading in data['medicoes']
@@ -66,17 +80,17 @@ class MedicaoModel:
                 """INSERT INTO medicoes
                    (data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2,
                     temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 values,
             )
             conn.commit()
             return True
         except Exception:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 conn.rollback()
             raise
         finally:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 if cursor:
                     cursor.close()
                 conn.close()
@@ -107,19 +121,19 @@ class MedicaoModel:
         conn = None
         cursor = None
         try:
-            conn = mysql.connector.connect(**DB_CONFIG)
+            conn = config.connect()
             cursor = conn.cursor()
 
-            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE sensor_id = %s"
+            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE sensor_id = ?"
             params = [sensor_id]
 
             gateway_values = gateway_query_values(sensor_id, gateway_id)
             if gateway_values:
-                placeholders = ", ".join(["%s"] * len(gateway_values))
+                placeholders = ", ".join(["?"] * len(gateway_values))
                 sql += f" AND gateway_id IN ({placeholders})"
                 params.extend(gateway_values)
 
-            sql += " ORDER BY data_hora DESC LIMIT %s"
+            sql += " ORDER BY data_hora DESC LIMIT ?"
             params.append(int(limite))
 
             cursor.execute(sql, tuple(params))
@@ -128,7 +142,7 @@ class MedicaoModel:
         except Exception as e:
             raise e
         finally:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 if cursor: cursor.close()
                 conn.close()
 
@@ -137,17 +151,17 @@ class MedicaoModel:
         conn = None
         cursor = None
         try:
-            conn = mysql.connector.connect(**DB_CONFIG)
+            conn = config.connect()
             cursor = conn.cursor()
-            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE data_hora BETWEEN %s AND %s"
+            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE data_hora BETWEEN ? AND ?"
             params = [inicio, fim]
 
             if sensor_id:
-                sql += " AND sensor_id = %s"
+                sql += " AND sensor_id = ?"
                 params.append(sensor_id)
             gateway_values = gateway_query_values(sensor_id, gateway_id)
             if gateway_values:
-                placeholders = ", ".join(["%s"] * len(gateway_values))
+                placeholders = ", ".join(["?"] * len(gateway_values))
                 sql += f" AND gateway_id IN ({placeholders})"
                 params.extend(gateway_values)
 
@@ -158,7 +172,7 @@ class MedicaoModel:
         except Exception as e:
             raise e
         finally:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 if cursor: cursor.close()
                 conn.close()
 
@@ -167,7 +181,7 @@ class MedicaoModel:
         conn = None
         cursor = None
         try:
-            conn = mysql.connector.connect(**DB_CONFIG)
+            conn = config.connect()
             cursor = conn.cursor()
 
             sql = """
@@ -182,11 +196,11 @@ class MedicaoModel:
             """
             params = []
             if sensor_id:
-                sql += " AND sensor_id = %s"
+                sql += " AND sensor_id = ?"
                 params.append(sensor_id)
             gateway_values = gateway_query_values(sensor_id, gateway_id)
             if gateway_values:
-                placeholders = ", ".join(["%s"] * len(gateway_values))
+                placeholders = ", ".join(["?"] * len(gateway_values))
                 sql += f" AND gateway_id IN ({placeholders})"
                 params.extend(gateway_values)
 
@@ -219,7 +233,7 @@ class MedicaoModel:
         except Exception as e:
             raise e
         finally:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 if cursor: cursor.close()
                 conn.close()
 
@@ -234,51 +248,75 @@ class MedicaoModel:
     @staticmethod
     def get_featured_periods(sensor_id, gateway_id):
         gateways = gateway_query_values(sensor_id, gateway_id)
-        placeholders = ', '.join(['%s'] * len(gateways))
-        channels = [f'({MedicaoModel.valid_temp_expr(c)} IS NOT NULL)'
-                    for c in MedicaoModel.SENSOR_COLUMNS]
+        placeholders = ', '.join(['?'] * len(gateways))
+        channels = [f'({MedicaoModel.valid_temp_expr(c)} IS NOT NULL)' for c in MedicaoModel.SENSOR_COLUMNS]
         sql = f"""
             SELECT MIN(data_hora), MAX(data_hora), COUNT(*),
-                   {' + '.join('MAX(' + c + ')' for c in channels)}
+                   {' + '.join("MAX(CASE WHEN " + c + " THEN 1 ELSE 0 END)" for c in channels)}
             FROM medicoes
-            WHERE sensor_id = %s AND gateway_id IN ({placeholders})
+            WHERE sensor_id = ? AND gateway_id IN ({placeholders})
               AND data_hora IS NOT NULL AND ({' OR '.join(channels)})
-            GROUP BY DATE(data_hora), HOUR(data_hora), FLOOR(MINUTE(data_hora) / 30)
+            GROUP BY date(data_hora), CAST(strftime('%H', data_hora) AS INTEGER), (CAST(strftime('%M', data_hora) AS INTEGER) / 30)
             ORDER BY MIN(data_hora)
         """
-        with mysql.connector.connect(**DB_CONFIG) as conn, conn.cursor() as cursor:
+        conn = None
+        cursor = None
+        try:
+            conn = config.connect()
+            cursor = conn.cursor()
             cursor.execute(sql, (sensor_id, *gateways))
-            # The second field node has a documented August run of about 38 hours.
             minimum_hours = 36 if str(sensor_id) == '44204' and gateway_id == 'gateway_node_2' else 48
-            return featured_periods(cursor.fetchall(), minimum_hours)
+            raw = cursor.fetchall()
+            rows = []
+            for r in raw:
+                start = r[0]
+                end = r[1]
+                if isinstance(start, str):
+                    start = datetime.strptime(start, '%Y-%m-%d %H:%M:%S')
+                if isinstance(end, str):
+                    end = datetime.strptime(end, '%Y-%m-%d %H:%M:%S')
+                rows.append((start, end, r[2], r[3]))
+            return featured_periods(rows, minimum_hours)
+        finally:
+            if MedicaoModel._connected(conn):
+                if cursor: cursor.close()
+                conn.close()
 
     @staticmethod
     def get_featured_days(sensor_id, gateway_id):
         gateways = gateway_query_values(sensor_id, gateway_id)
-        placeholders = ', '.join(['%s'] * len(gateways))
+        placeholders = ', '.join(['?'] * len(gateways))
         valid = ' OR '.join(f'({MedicaoModel.valid_temp_expr(channel)}) IS NOT NULL'
                             for channel in MedicaoModel.SENSOR_COLUMNS)
         sql = f"""
-            SELECT DATE(data_hora) AS day, COUNT(*) AS total
+            SELECT date(data_hora) AS day, COUNT(*) AS total
             FROM medicoes
-            WHERE sensor_id = %s AND gateway_id IN ({placeholders})
+            WHERE sensor_id = ? AND gateway_id IN ({placeholders})
               AND data_hora IS NOT NULL AND ({valid})
-            GROUP BY DATE(data_hora)
+            GROUP BY date(data_hora)
             HAVING COUNT(DISTINCT data_hora) >= 2
             ORDER BY total DESC, day DESC
             LIMIT 4
         """
-        with mysql.connector.connect(**DB_CONFIG) as conn, conn.cursor() as cursor:
+        conn = None
+        cursor = None
+        try:
+            conn = config.connect()
+            cursor = conn.cursor()
             cursor.execute(sql, (sensor_id, *gateways))
             return [{'day': str(day), 'count': total} for day, total in cursor.fetchall()]
+        finally:
+            if MedicaoModel._connected(conn):
+                if cursor: cursor.close()
+                conn.close()
 
     @staticmethod
     def get_estatisticas_por_sensor(inicio=None, fim=None, sensor_id=None, gateway_id=None):
         conn = None
         cursor = None
         try:
-            conn = mysql.connector.connect(**DB_CONFIG)
-            cursor = conn.cursor(dictionary=True)
+            conn = config.connect(row_factory=sqlite3.Row)
+            cursor = conn.cursor()
 
             aggregate_sql = ", ".join(
                 [
@@ -295,21 +333,22 @@ class MedicaoModel:
 
             conditions = []
             if inicio and fim:
-                conditions.append("data_hora BETWEEN %s AND %s")
+                conditions.append("data_hora BETWEEN ? AND ?")
                 params.extend([inicio, fim])
             if sensor_id:
-                conditions.append("sensor_id = %s")
+                conditions.append("sensor_id = ?")
                 params.append(sensor_id)
             gateway_values = gateway_query_values(sensor_id, gateway_id)
             if gateway_values:
-                placeholders = ", ".join(["%s"] * len(gateway_values))
+                placeholders = ", ".join(["?"] * len(gateway_values))
                 conditions.append(f"gateway_id IN ({placeholders})")
                 params.extend(gateway_values)
             if conditions:
                 sql += " WHERE " + " AND ".join(conditions)
 
             cursor.execute(sql, tuple(params))
-            row = cursor.fetchone() or {}
+            row = cursor.fetchone()
+            row = dict(row) if row is not None else {}
 
             return [
                 {
@@ -317,14 +356,14 @@ class MedicaoModel:
                     "avg": row.get(f"avg_{sensor}"),
                     "max": row.get(f"max_{sensor}"),
                     "min": row.get(f"min_{sensor}"),
-                    "count": row.get(f"count_{sensor}", 0)
+                    "count": row.get(f"count_{sensor}", 0) or 0,
                 }
                 for sensor in MedicaoModel.SENSOR_COLUMNS
             ]
         except Exception as e:
             raise e
         finally:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 if cursor:
                     cursor.close()
                 conn.close()
@@ -334,19 +373,20 @@ class MedicaoModel:
         """Bound chart payloads to 1000 time buckets; stats use the full dataset."""
         conn = cursor = None
         try:
-            conn = mysql.connector.connect(**DB_CONFIG)
-            cursor = conn.cursor(dictionary=True)
+            conn = config.connect(row_factory=sqlite3.Row)
+            cursor = conn.cursor()
             gateways = gateway_query_values(sensor_id, gateway_id)
-            placeholders = ', '.join(['%s'] * len(gateways))
-            where = f'sensor_id = %s AND gateway_id IN ({placeholders})'
+            placeholders = ', '.join(['?'] * len(gateways))
+            where = f'sensor_id = ? AND gateway_id IN ({placeholders})'
             params = [sensor_id, *gateways]
             if inicio and fim:
-                where += ' AND data_hora BETWEEN %s AND %s'
+                where += ' AND data_hora BETWEEN ? AND ?'
                 params.extend([inicio, fim])
-            cursor.execute(f'SELECT MIN(UNIX_TIMESTAMP(data_hora)) AS first_ts, '
-                           f'MAX(UNIX_TIMESTAMP(data_hora)) AS last_ts, COUNT(*) AS total '
+            cursor.execute(f'SELECT MIN(CAST(strftime(\'%s\', data_hora) AS INTEGER)) AS first_ts, '
+                           f'MAX(CAST(strftime(\'%s\', data_hora) AS INTEGER)) AS last_ts, COUNT(*) AS total '
                            f'FROM medicoes WHERE {where}', tuple(params))
             bounds = cursor.fetchone()
+            bounds = dict(bounds) if bounds is not None else None
             if not bounds or not bounds['total']:
                 return {'readings': [], 'total': 0, 'bucket_seconds': 1, 'aggregated': False}
             first = int(bounds['first_ts'])
@@ -357,20 +397,23 @@ class MedicaoModel:
             cursor.execute(
                 f'SELECT MIN(data_hora) AS data_hora, MAX(id) AS id, {temperatures}, '
                 f'AVG(rssi) AS rssi, COUNT(*) AS sample_count FROM medicoes WHERE {where} '
-                'GROUP BY FLOOR((UNIX_TIMESTAMP(data_hora) - %s) / %s) ORDER BY data_hora',
+                'GROUP BY (CAST(strftime(\'%s\', data_hora) AS INTEGER) - ?) / ? ORDER BY data_hora',
                 tuple([*params, first, width]))
             rows = cursor.fetchall()
+            out_rows = []
             for row in rows:
-                row['data_hora'] = database_iso_utc(row['data_hora'])
-                row['sensor_id'] = sensor_id
-                row['gateway_id'] = gateway_id
+                r = dict(row)
+                r['data_hora'] = database_iso_utc(r['data_hora'])
+                r['sensor_id'] = sensor_id
+                r['gateway_id'] = gateway_id
                 for key in [*(f'temp_{s}' for s in MedicaoModel.SENSOR_COLUMNS), 'rssi']:
-                    if row[key] is not None:
-                        row[key] = float(row[key])
-            return {'readings': rows, 'total': bounds['total'], 'bucket_seconds': width,
-                    'aggregated': any(row['sample_count'] > 1 for row in rows)}
+                    if r.get(key) is not None:
+                        r[key] = float(r[key])
+                out_rows.append(r)
+            return {'readings': out_rows, 'total': bounds['total'], 'bucket_seconds': width,
+                    'aggregated': any(row['sample_count'] > 1 for row in out_rows)}
         finally:
-            if conn and conn.is_connected():
+            if MedicaoModel._connected(conn):
                 if cursor:
                     cursor.close()
                 conn.close()

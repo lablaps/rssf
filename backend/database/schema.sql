@@ -1,19 +1,11 @@
--- 1. Criação do Banco de Dados
-CREATE DATABASE IF NOT EXISTS rssf;
-USE rssf;
-
--- 2. Criação da Tabela de Medições
 CREATE TABLE IF NOT EXISTS medicoes (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    data_hora DATETIME DEFAULT CURRENT_TIMESTAMP, -- Sao Luis; conexao usa time_zone=-03:00
-    gateway_id VARCHAR(64) NOT NULL,               -- Identificador do gateway
-    sensor_id SMALLINT UNSIGNED NOT NULL,          -- ID uint16_t do transmissor
-    temp_ds1 FLOAT,                                -- Temperatura Sensor 1
-    temp_ds2 FLOAT,                                -- Temperatura Sensor 2
-    temp_ds3 FLOAT,                                -- Temperatura Sensor 3
-    temp_ds4 FLOAT,                                -- Temperatura Sensor 4
-    temp_ds5 FLOAT,                                -- Temperatura Sensor 5 
-    temp_ds6 FLOAT,                                -- Temperatura Sensor 6 
-    rssi FLOAT NULL,                               -- Intensidade do sinal LoRa
-    INDEX idx_medicoes_latest_point (sensor_id, gateway_id, data_hora, id)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data_hora TEXT NOT NULL DEFAULT (datetime('now','-3 hours')),
+    gateway_id TEXT NOT NULL,
+    sensor_id INTEGER NOT NULL CHECK (sensor_id BETWEEN 1 AND 65534),
+    temp_ds1 REAL, temp_ds2 REAL, temp_ds3 REAL,
+    temp_ds4 REAL, temp_ds5 REAL, temp_ds6 REAL,
+    rssi REAL
 );
+CREATE INDEX IF NOT EXISTS idx_medicoes_latest_point
+    ON medicoes (sensor_id, gateway_id, data_hora, id);

@@ -41,8 +41,15 @@ class MultipleLabNodesTests(unittest.TestCase):
         self.client = app.test_client()
         self.connection = MagicMock()
         self.cursor = self.connection.cursor.return_value
-        self.cursor.fetchone.return_value = (datetime(2026, 11, 13, 10, 0),)
-        connect = patch('models.medicao.mysql.connector.connect', return_value=self.connection)
+        self.received = datetime(2026, 11, 13, 10, 0)
+        self.cursor.fetchone.return_value = (self.received,)
+        connect = patch('models.medicao.config.connect', return_value=self.connection)
+        self.now_patch = patch('models.medicao._sl_now', return_value=self.received)
+        self.now_str_patch = patch('models.medicao._sl_now_str', return_value=self.received.strftime('%Y-%m-%d %H:%M:%S'))
+        self.now_patch.start()
+        self.now_str_patch.start()
+        self.addCleanup(self.now_patch.stop)
+        self.addCleanup(self.now_str_patch.stop)
         self.connect = connect.start()
         self.addCleanup(connect.stop)
 

@@ -1,22 +1,25 @@
 import os
 import re
+import sqlite3
 from dotenv import load_dotenv
 
 load_dotenv()
 
 DEFAULT_GATEWAY_ID = os.getenv('DEFAULT_GATEWAY_ID', 'gateway_unknown')
 
-DB_CONFIG = {
-    'host':     os.getenv('MYSQLHOST'),
-    'user':     os.getenv('MYSQLUSER'),
-    'password': os.getenv('MYSQLPASSWORD'),
-    'database': os.getenv('MYSQLDATABASE'),
-    'port':     int(os.getenv('MYSQLPORT', 3306)),
-    'use_pure': True,
-    # DATETIME stores Sao Luis wall time; CURRENT_TIMESTAMP must use the same zone.
-    'time_zone': '-03:00',
-    'connection_timeout': 5,
-}
+DB_PATH = os.getenv('RSSF_DB_PATH', '/opt/uemaia/data/rssf/rssf.db')
+BUSY_TIMEOUT_MS = int(os.getenv('RSSF_BUSY_TIMEOUT_MS', '5000'))
+
+
+def connect(row_factory=None):
+    """Open a SQLite connection shared by models and routes."""
+    conn = sqlite3.connect(DB_PATH, timeout=BUSY_TIMEOUT_MS / 1000)
+    conn.execute('PRAGMA journal_mode=WAL')
+    conn.execute(f'PRAGMA busy_timeout={BUSY_TIMEOUT_MS}')
+    conn.execute('PRAGMA synchronous=NORMAL')
+    if row_factory is not None:
+        conn.row_factory = row_factory
+    return conn
 
 SERVER_HOST = '0.0.0.0'
 SERVER_PORT = int(os.getenv('PORT', 5000))

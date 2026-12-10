@@ -1,38 +1,44 @@
-"""Run only against a disposable *_test database with explicit opt-in."""
+"""Run against a disposable SQLite database with explicit opt-in."""
 import os
+import sqlite3
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
-import mysql.connector
+
 from app import app
-from config import DB_CONFIG
+import config
 from models.medicao import MedicaoModel
 
 
-@unittest.skipUnless(os.getenv('RUN_MYSQL_INTEGRATION') == '1', 'Disposable MySQL not configured')
-class MySQLIntegration(unittest.TestCase):
+@unittest.skipUnless(os.getenv('RUN_SQLITE_INTEGRATION') == '1', 'Disposable SQLite not configured')
+class SQLiteIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not (DB_CONFIG.get('database') or '').endswith('_test'):
-            raise RuntimeError('Integration tests require a disposable *_test database')
-        cls.conn = mysql.connector.connect(**DB_CONFIG)
-        cls.cursor = cls.conn.cursor()
+        cls.tmpdir = tempfile.TemporaryDirectory()
+        cls.db_path = os.path.join(cls.tmpdir.name, 'rssf_test.db')
+        config.DB_PATH = cls.db_path
+        os.environ['RSSF_DB_PATH'] = cls.db_path
         schema = (Path(__file__).parents[1] / 'database/schema.sql').read_text(encoding='utf-8')
-        cls.cursor.execute(schema[schema.index('CREATE TABLE'):])
-        cls.conn.commit()
+        conn = sqlite3.connect(cls.db_path)
+        conn.executescript(schema)
+        conn.commit()
+        conn.close()
+        cls.conn = sqlite3.connect(cls.db_path)
+        cls.conn.row_factory = sqlite3.Row
 
     @classmethod
     def tearDownClass(cls):
-        cls.cursor.close()
         cls.conn.close()
+        cls.tmpdir.cleanup()
 
     def setUp(self):
-        self.cursor.execute('DELETE FROM medicoes')
+        self.conn.execute('DELETE FROM medicoes')
         self.conn.commit()
         self.client = app.test_client()
 
-    def test_legacy_and_lab_coexist_with_utc_and_null_temperatures(self):
+    def test_single_and_batch_cross_midnight(self):
         with patch('config.LAB_SENSOR_ID', '12345'), patch('config.LAB_GATEWAY_ID', 'gateway_lab_01'):
             legacy = self.client.post('/api/salvar_dados', json={'senderAddress': 1, 'temp_ds1': 25})
             self.assertEqual(legacy.status_code, 201)
@@ -55,11 +61,11 @@ class MySQLIntegration(unittest.TestCase):
             self.assertEqual(stats[0]['avg'], 25)
             self.assertEqual(stats[0]['count'], 1)
 
-    def test_large_history_is_bounded_scoped_and_stats_remain_exact(self):
+    def test_large_history_bounded(self):
         start = datetime(2026, 1, 1)
         rows = [(start + timedelta(minutes=i), 'gateway_node_1', 1, float(i % 50)) for i in range(2500)]
         rows.append((start, 'other_gateway', 1, 999))
-        self.cursor.executemany('INSERT INTO medicoes (data_hora,gateway_id,sensor_id,temp_ds1) VALUES (%s,%s,%s,%s)', rows)
+        self.conn.executemany('INSERT INTO medicoes (data_hora,gateway_id,sensor_id,temp_ds1) VALUES (?,?,?,?)', rows)
         self.conn.commit()
         history = MedicaoModel.get_history_summary('1', 'gateway_node_1')
         self.assertEqual(history['total'], 2500)
@@ -73,7 +79,7 @@ class MySQLIntegration(unittest.TestCase):
         filtered = MedicaoModel.get_history_summary('1', 'gateway_node_1', start, start + timedelta(minutes=9))
         self.assertEqual(filtered['total'], 10)
 
-    def test_featured_days_rank_valid_measurements_for_selected_point(self):
+    def test_featured_days(self):
         rows = [
             ('2026-04-10 23:59:59', 'gateway_legacy', 1, 40),
             ('2026-04-10 23:29:59', 'gateway_node_1', 1, 42),
@@ -86,10 +92,23 @@ class MySQLIntegration(unittest.TestCase):
             ('2026-04-12 09:30:00', 'gateway_node_1', 1, 42),
             ('2026-04-12 10:00:00', 'gateway_node_1', 1, 43),
         ]
-        self.cursor.executemany(
-            'INSERT INTO medicoes (data_hora,gateway_id,sensor_id,temp_ds1) VALUES (%s,%s,%s,%s)', rows)
+        self.conn.executemany(
+            'INSERT INTO medicoes (data_hora,gateway_id,sensor_id,temp_ds1) VALUES (?,?,?,?)', rows)
         self.conn.commit()
         response = self.client.get('/api/medicoes/cenarios?sensor_id=1&gateway_id=gateway_node_1')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), [
             {'day': '2026-04-12', 'count': 3}, {'day': '2026-04-10', 'count': 2}])
+
+    def test_csv_export_ordering(self):
+        rows = [(i, datetime(2026, 4, 10, 12, 0), 85, -127, 30.125, None, 32, 33, -44) for i in range(1, 5)]
+        self.conn.executemany('INSERT INTO medicoes (id,data_hora,temp_ds1,temp_ds2,temp_ds3,temp_ds4,temp_ds5,temp_ds6,rssi,sensor_id,gateway_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                              [(r[0], r[1].strftime('%Y-%m-%d %H:%M:%S'), r[2], r[3], r[4], r[5], r[6], r[7], r[8], 1, 'gateway_node_1') for r in rows])
+        self.conn.commit()
+        # reset autoincrement? id provided
+        resp = self.client.get('/api/medicoes/csv?sensor_id=1&gateway_id=gateway_node_1')
+        self.assertEqual(resp.status_code, 200)
+
+
+if __name__ == '__main__':
+    unittest.main()

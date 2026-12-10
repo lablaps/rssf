@@ -13,7 +13,7 @@ def test_csv_streams_all_raw_readings_and_closes_connection():
     cursor.__iter__.return_value = iter(rows)
     connection = MagicMock()
     connection.cursor.return_value = cursor
-    with patch('routes.medicoes.mysql.connector.connect', return_value=connection):
+    with patch('routes.medicoes.config.connect', return_value=connection):
         response = app.test_client().get('/api/medicoes/csv?sensor_id=1&gateway_id=gateway_node_1')
         parsed = list(csv.reader(io.StringIO(response.get_data(as_text=True).lstrip('\ufeff')), delimiter=';'))
     assert response.status_code == 200

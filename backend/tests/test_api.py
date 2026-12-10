@@ -185,7 +185,7 @@ class TestLeiturasGet(unittest.TestCase):
 
 
 class TestPersistenceAndSchema(unittest.TestCase):
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_salvar_faz_rollback_em_erro_de_insert(self, mock_connect):
         cursor = MagicMock()
         cursor.execute.side_effect = RuntimeError('database failure')
@@ -201,7 +201,7 @@ class TestPersistenceAndSchema(unittest.TestCase):
         cursor.close.assert_called_once()
         connection.close.assert_called_once()
 
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_consultas_usam_data_hora_e_filtros_parametrizados(self, mock_connect):
         cursor = MagicMock()
         cursor.fetchall.return_value = []
@@ -212,9 +212,9 @@ class TestPersistenceAndSchema(unittest.TestCase):
 
         MedicaoModel.get_por_periodo('2026-07-10T10:00:00', '2026-07-10T11:00:00', 44204, 'gateway_node_2')
         sql, params = cursor.execute.call_args.args
-        self.assertIn('data_hora BETWEEN %s AND %s', sql)
-        self.assertIn('sensor_id = %s', sql)
-        self.assertIn('gateway_id IN (%s, %s)', sql)
+        self.assertIn('data_hora BETWEEN ? AND ?', sql)
+        self.assertIn('sensor_id = ?', sql)
+        self.assertIn('gateway_id IN (?, ?)', sql)
         self.assertEqual(params, ('2026-07-10T10:00:00', '2026-07-10T11:00:00', 44204, 'gateway_node_2', 'gateway_legacy'))
 
         cursor.reset_mock()
@@ -229,10 +229,10 @@ class TestPersistenceAndSchema(unittest.TestCase):
         cursor.reset_mock()
         MedicaoModel.get_por_sensor(1, 3, 'gateway_node_1')
         sql, params = cursor.execute.call_args.args
-        self.assertIn('gateway_id IN (%s, %s)', sql)
+        self.assertIn('gateway_id IN (?, ?)', sql)
         self.assertEqual(params, (1, 'gateway_node_1', 'gateway_legacy', 3))
 
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_recentes_agrupa_por_gateway_sensor_e_desempata_por_id(self, mock_connect):
         cursor = MagicMock()
         cursor.fetchall.return_value = []
@@ -251,7 +251,7 @@ class TestPersistenceAndSchema(unittest.TestCase):
         self.assertIn('MAX(m3.id)', sql)
         self.assertEqual(params, ())
 
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_recentes_unifica_apenas_a_transicao_legacy_do_mesmo_no(self, mock_connect):
         cursor = MagicMock()
         cursor.fetchall.return_value = [
@@ -269,7 +269,7 @@ class TestPersistenceAndSchema(unittest.TestCase):
         self.assertEqual(readings[0]['gateway_id'], 'gateway_node_2')
         self.assertEqual(readings[0]['id'], 2)
 
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_agregados_excluem_85_apenas_do_no_1(self, mock_connect):
         cursor = MagicMock()
         cursor.fetchone.return_value = {}
@@ -282,7 +282,7 @@ class TestPersistenceAndSchema(unittest.TestCase):
 
         sql, params = cursor.execute.call_args.args
         self.assertIn('NOT (sensor_id = 1 AND (temp_ds1 < 20 OR temp_ds1 = 85))', sql)
-        self.assertIn('gateway_id IN (%s, %s)', sql)
+        self.assertIn('gateway_id IN (?, ?)', sql)
         self.assertEqual(params, (1, 'gateway_node_1', 'gateway_legacy'))
 
     def test_schema_e_migracao_aceitam_uint16(self):
@@ -290,7 +290,7 @@ class TestPersistenceAndSchema(unittest.TestCase):
         schema = (backend_dir / 'database' / 'schema.sql').read_text(encoding='utf-8')
         migration = (backend_dir / 'database' / 'migrations' / '002_expand_sensor_id_to_uint16.sql').read_text(encoding='utf-8')
 
-        self.assertIn('sensor_id SMALLINT UNSIGNED NOT NULL', schema)
+        self.assertIn('sensor_id INTEGER NOT NULL CHECK (sensor_id BETWEEN 1 AND 65534)', schema)
         self.assertIn('MODIFY COLUMN sensor_id SMALLINT UNSIGNED NOT NULL', migration)
 
     def test_schema_e_migracao_tem_indice_para_descoberta_recente(self):

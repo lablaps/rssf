@@ -57,7 +57,7 @@ class MonitoringTests(unittest.TestCase):
         self.client.get('/api/medicoes/estatisticas', query_string={'inicio': '2026-10-19T12:00:00-03:00', 'fim': '2026-10-19T13:00:00-03:00'})
         self.assertEqual(stats.call_args.args[:2], (datetime(2026, 10, 19, 12), datetime(2026, 10, 19, 13)))
 
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_unconfigured_batch_and_wrong_gateway_never_write(self, connect):
         with patch('config.LAB_SENSOR_ID', ''):
             self.assertEqual(self.client.post('/api/salvar_dados', json=payload()).status_code, 400)
@@ -65,7 +65,7 @@ class MonitoringTests(unittest.TestCase):
             self.assertEqual(self.client.post('/api/salvar_dados', json=payload()).status_code, 400)
         connect.assert_not_called()
 
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_batch_without_current_sample_rejected(self, connect):
         with patch.multiple('config', LAB_SENSOR_ID='44204', LAB_GATEWAY_ID='gateway_lab_01'):
             data = payload()
@@ -73,7 +73,7 @@ class MonitoringTests(unittest.TestCase):
             self.assertEqual(self.client.post('/api/salvar_dados', json=data).status_code, 400)
         connect.assert_not_called()
 
-    @patch('models.medicao.mysql.connector.connect')
+    @patch('models.medicao.config.connect')
     def test_bounded_history_keeps_gateway_scope_and_utc(self, connect):
         cursor = connect.return_value.cursor.return_value
         cursor.fetchone.return_value = {'first_ts': 0, 'last_ts': 10000000, 'total': 10001}

@@ -7,13 +7,13 @@ Stop the old UTC writer before taking the final manifest and deploying the local
 """
 import argparse
 import json
+import sqlite3
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import mysql.connector
-from config import DB_CONFIG
+import config
 
 
 def correction(entry, current):
@@ -23,9 +23,12 @@ def correction(entry, current):
     after = before - timedelta(hours=3)
     if (current['sensor_id'], current['gateway_id']) != (entry['sensor_id'], entry['gateway_id']):
         raise ValueError(f"Identity changed for id={entry['id']}")
-    if current['data_hora'] == after:
+    current_dt = current['data_hora']
+    if isinstance(current_dt, str):
+        current_dt = datetime.fromisoformat(current_dt)
+    if current_dt == after:
         return None  # Same manifest can safely be retried.
-    if current['data_hora'] != before:
+    if current_dt != before:
         raise ValueError(f"Timestamp differs from audited value for id={entry['id']}")
     return after
 
@@ -43,37 +46,36 @@ def main():
         parser.error('Duplicate IDs in manifest')
     if args.apply and not args.backup:
         parser.error('--apply requires --backup (a new file, never overwritten)')
-    conn = mysql.connector.connect(**DB_CONFIG)
-    cursor = conn.cursor(dictionary=True)
+    conn = config.connect(row_factory=sqlite3.Row)
+    cursor = conn.cursor()
     try:
-        cursor.execute("SHOW COLUMNS FROM medicoes LIKE 'data_hora'")
-        column = cursor.fetchone()
-        if not column or not column['Type'].lower().startswith('datetime'):
-            raise ValueError('This correction is exclusively for the audited DATETIME schema')
+        cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='medicoes'")
+        table = cursor.fetchone()
+        if not table:
+            raise ValueError('medicoes table missing')
         conn.rollback()
-        conn.start_transaction(readonly=not args.apply)
         snapshots, changes = [], []
         for entry in entries:
-            cursor.execute('SELECT * FROM medicoes WHERE id = %s' + (' FOR UPDATE' if args.apply else ''), (entry['id'],))
+            cursor.execute('SELECT * FROM medicoes WHERE id = ?', (entry['id'],))
             current = cursor.fetchone()
             if current is None:
                 raise ValueError(f"Missing id={entry['id']}")
+            current = dict(current)
             target = correction(entry, current)
             snapshots.append(current)
             if target is not None:
-                changes.append((target, entry['id'], current['data_hora']))
+                changes.append((target.strftime('%Y-%m-%d %H:%M:%S'), entry['id'], current['data_hora']))
         print(json.dumps({'audited': len(entries), 'to_change': len(changes),
                           'changes': [{'id': row[1], 'before': row[2], 'after': row[0]} for row in changes]},
                          default=str, indent=2))
         if args.apply:
-            # Exclusive file creation prevents accidental loss of the original snapshot.
             with args.backup.open('x') as handle:
                 json.dump(snapshots, handle, default=str, indent=2)
                 handle.flush()
                 import os
                 os.fsync(handle.fileno())
             for target, row_id, before in changes:
-                cursor.execute('UPDATE medicoes SET data_hora = %s WHERE id = %s AND data_hora = %s',
+                cursor.execute('UPDATE medicoes SET data_hora = ? WHERE id = ? AND data_hora = ?',
                                (target, row_id, before))
                 if cursor.rowcount != 1:
                     raise ValueError(f'Concurrent change for id={row_id}')

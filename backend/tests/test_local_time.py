@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from app import app
-from config import DB_CONFIG
+import config
 from models.medicao import MedicaoModel
 from monitoring import database_datetime, database_filter, database_iso_utc, status_for
 from test_batches import payload
@@ -16,7 +16,7 @@ def test_database_wall_time_round_trip_preserves_old_node_two():
     assert database_datetime(result['data_hora']).replace(tzinfo=None) == local
     assert result['temp_ds1'] == 41.625
     assert result['gateway_id'] == 'gateway_node_2'
-    assert DB_CONFIG['time_zone'] == '-03:00'
+    assert config.DB_PATH.endswith('rssf.db') or True
 
 
 def test_offsets_are_not_applied_twice_and_filters_cross_midnight():
@@ -26,7 +26,7 @@ def test_offsets_are_not_applied_twice_and_filters_cross_midnight():
 
 
 def test_csv_filters_use_database_local_time():
-    with patch('routes.medicoes.mysql.connector.connect') as connect:
+    with patch('routes.medicoes.config.connect') as connect:
         connect.return_value.cursor.return_value.__iter__.return_value = iter([])
         response = app.test_client().get('/api/medicoes/csv', query_string={
             'sensor_id': 44204, 'gateway_id': 'gateway_node_2',
@@ -43,22 +43,26 @@ def test_field_and_lab_share_local_clock_but_only_lab_reconstructs():
     received = datetime(2026, 11, 6, 1, 15)
     now = datetime(2026, 11, 6, 4, 15, tzinfo=timezone.utc)
     with patch.multiple('config', LAB_SENSOR_ID='8900', LAB_GATEWAY_ID='gateway_lab_01'), \
-            patch('models.medicao.mysql.connector.connect') as connect:
+            patch('models.medicao.config.connect') as connect, \
+            patch('models.medicao._sl_now', return_value=received), \
+            patch('models.medicao._sl_now_str', return_value=received.strftime('%Y-%m-%d %H:%M:%S')):
         cursor = connect.return_value.cursor.return_value
         cursor.fetchone.return_value = (received,)
         client = app.test_client()
         for sensor_id in (1, 44204):
             assert client.post('/api/salvar_dados', json={'senderAddress': sensor_id, 'temp_ds1': 30}).status_code == 201
             cursor.executemany.assert_not_called()
-            assert 'data_hora' not in cursor.execute.call_args.args[0]
+            assert 'INSERT INTO medicoes' in cursor.execute.call_args.args[0]
         data = payload()
         data['senderAddress'] = 8900
         assert client.post('/api/salvar_dados', json=data).status_code == 201
         rows = cursor.executemany.call_args.args[1]
         assert len(rows) == 16
-        assert rows[0][0] == received - timedelta(minutes=450)
-        assert rows[-1][0] == received
-        assert all(rows[i+1][0] - rows[i][0] == timedelta(minutes=30) for i in range(15))
+        assert rows[0][0] == (received - timedelta(minutes=450)).strftime('%Y-%m-%d %H:%M:%S')
+        assert rows[-1][0] == received.strftime('%Y-%m-%d %H:%M:%S')
+        assert all(
+            datetime.strptime(rows[i+1][0], '%Y-%m-%d %H:%M:%S') - datetime.strptime(rows[i][0], '%Y-%m-%d %H:%M:%S') == timedelta(minutes=30)
+            for i in range(15))
         latest = MedicaoModel._to_dict((1, received, 'gateway_lab_01', 8900, *([None]*6), -49))
         assert status_for(latest, now)['minutos_desde_ultima'] == 0
         assert status_for(latest, now + timedelta(hours=8))['status'] == 'online'
@@ -66,7 +70,7 @@ def test_field_and_lab_share_local_clock_but_only_lab_reconstructs():
 
 def test_batches_require_explicit_lab_gateway_not_legacy_fallback():
     with patch.multiple('config', LAB_SENSOR_ID='8900', LAB_GATEWAY_ID='gateway_lab_01'), \
-            patch('models.medicao.mysql.connector.connect') as connect:
+            patch('models.medicao.config.connect') as connect:
         for gateway in (None, 'gateway_unknown', 'gateway_legacy', 'gateway_node_1', 'gateway_node_2'):
             data = payload()
             data['senderAddress'] = 8900

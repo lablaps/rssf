@@ -6,9 +6,9 @@ from flask import Blueprint, jsonify, request, current_app
 from flask import Response, stream_with_context
 import csv
 import io
-import mysql.connector
+import config
 
-from config import DEFAULT_GATEWAY_ID, DB_CONFIG
+from config import DEFAULT_GATEWAY_ID
 import config
 from identity import canonical_gateway_id, gateway_query_values
 from models.medicao import MedicaoModel
@@ -243,9 +243,9 @@ def export_csv():
         gateways = gateway_query_values(sensor_id, gateway_id)
         if not gateways:
             raise ValueError('Gateway invalido para este ponto')
-        conn = mysql.connector.connect(**DB_CONFIG)
+        conn = config.connect()
         try:
-            cursor = conn.cursor(buffered=False)
+            cursor = conn.cursor()
         except Exception:
             conn.close()
             raise
@@ -256,10 +256,10 @@ def export_csv():
                 cursor.close()
             finally:
                 conn.close()
-        where = 'sensor_id = %s AND gateway_id IN (' + ','.join(['%s'] * len(gateways)) + ')'
+        where = 'sensor_id = ? AND gateway_id IN (' + ','.join(['?'] * len(gateways)) + ')'
         params = [sensor_id, *gateways]
         if start is not None:
-            where += ' AND data_hora BETWEEN %s AND %s'
+            where += ' AND data_hora BETWEEN ? AND ?'
             params.extend([start, end])
         try:
             cursor.execute('SELECT id, data_hora, temp_ds1, temp_ds2, temp_ds3, temp_ds4, '

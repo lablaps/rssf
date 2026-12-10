@@ -27,9 +27,16 @@ class BatchTests(unittest.TestCase):
         self.client = app.test_client()
         self.received = datetime(2026, 10, 14, 3, 15)
         self.connection = MagicMock()
+        self.connection.closed = False
         self.cursor = self.connection.cursor.return_value
         self.cursor.fetchone.return_value = (self.received,)
-        self.connect_patch = patch('models.medicao.mysql.connector.connect', return_value=self.connection)
+        self.connect_patch = patch('models.medicao.config.connect', return_value=self.connection)
+        self.now_patch = patch('models.medicao._sl_now', return_value=self.received)
+        self.now_str_patch = patch('models.medicao._sl_now_str', return_value=self.received.strftime('%Y-%m-%d %H:%M:%S'))
+        self.now_patch.start()
+        self.now_str_patch.start()
+        self.addCleanup(self.now_patch.stop)
+        self.addCleanup(self.now_str_patch.stop)
         self.connect = self.connect_patch.start()
         self.addCleanup(self.connect_patch.stop)
 
@@ -38,18 +45,17 @@ class BatchTests(unittest.TestCase):
         response = self.client.post('/api/salvar_dados', json=data)
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json['medicoes_salvas'], 16)
-        self.cursor.execute.assert_called_once_with('SELECT CURRENT_TIMESTAMP')
         sql, rows = self.cursor.executemany.call_args.args
         self.assertIn('data_hora', sql)
         self.assertEqual(len(rows), 16)
         for row, reading in zip(rows, data['medicoes']):
             self.assertEqual(row, (
-                self.received - timedelta(minutes=reading['idade_min']),
+                (self.received - timedelta(minutes=reading['idade_min'])).strftime('%Y-%m-%d %H:%M:%S'),
                 'gateway_lab_01', 44204,
                 *(None for _ in range(6)), -80,
             ))
-        self.assertEqual(rows[0][0].day, 13)  # atravessa a meia-noite
-        self.assertEqual(rows[-1][0], self.received)
+        self.assertEqual(datetime.strptime(rows[0][0], '%Y-%m-%d %H:%M:%S').day, 13)  # atravessa a meia-noite
+        self.assertEqual(rows[-1][0], self.received.strftime('%Y-%m-%d %H:%M:%S'))
         self.connection.commit.assert_called_once()
         self.connection.rollback.assert_not_called()
         self.cursor.close.assert_called_once()
@@ -64,7 +70,7 @@ class BatchTests(unittest.TestCase):
         response = self.client.post('/api/salvar_dados', json=data)
         self.assertEqual(response.status_code, 201)
         row = self.cursor.executemany.call_args.args[1][0]
-        self.assertEqual(row[:4], (self.received, 'gateway_lab_01', 44204, None))
+        self.assertEqual(row[:4], (self.received.strftime('%Y-%m-%d %H:%M:%S'), 'gateway_lab_01', 44204, None))
         self.assertIsNone(row[-1])
 
     def test_invalid_batch_is_rejected_before_connecting(self):
@@ -110,6 +116,7 @@ class BatchTests(unittest.TestCase):
         self.assertNotIn('medicoes_salvas', response.json)
         self.cursor.executemany.assert_not_called()
         self.assertEqual(self.cursor.execute.call_args.args[1], (
+            self.received.strftime('%Y-%m-%d %H:%M:%S'),
             'gateway_node_2', 44204, 26, None, None, None, None, None, -80,
         ))
 
