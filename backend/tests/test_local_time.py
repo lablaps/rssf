@@ -22,7 +22,7 @@ def test_database_wall_time_round_trip_preserves_old_node_two():
 def test_offsets_are_not_applied_twice_and_filters_cross_midnight():
     assert database_iso_utc('2026-11-06T15:00:00-03:00') == '2026-11-06T18:00:00Z'
     assert database_iso_utc('2026-11-06T18:00:00Z') == '2026-11-06T18:00:00Z'
-    assert database_filter('2026-11-06T01:30:00Z') == datetime(2026, 11, 5, 22, 30)
+    assert database_filter('2026-11-06T01:30:00Z') == '2026-11-05 22:30:00'
 
 
 def test_csv_filters_use_database_local_time():
@@ -36,7 +36,7 @@ def test_csv_filters_use_database_local_time():
         assert response.status_code == 200
         params = connect.return_value.cursor.return_value.execute.call_args.args[1]
         assert params == (44204, 'gateway_node_2', 'gateway_legacy',
-                          datetime(2026, 8, 21, 16), datetime(2026, 8, 21, 17))
+                          '2026-08-21 16:00:00', '2026-08-21 17:00:00')
 
 
 def test_field_and_lab_share_local_clock_but_only_lab_reconstructs():

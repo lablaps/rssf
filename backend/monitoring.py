@@ -44,7 +44,7 @@ def database_filter(value):
 
     Naive API inputs retain the existing documented UTC interpretation.
     """
-    return utc_datetime(value).astimezone(SAO_LUIS).replace(tzinfo=None)
+    return utc_datetime(value).astimezone(SAO_LUIS).replace(tzinfo=None).strftime('%Y-%m-%d %H:%M:%S')
 
 
 def point_profile(sensor_id, gateway_id):

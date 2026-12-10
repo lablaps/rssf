@@ -12,7 +12,9 @@ schema_path = Path(__file__).with_name('schema.sql')
 
 def main():
     db_path = config.DB_PATH
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
+    db_dir = os.path.dirname(db_path)
+    if db_dir:
+        os.makedirs(db_dir, exist_ok=True)
     schema = schema_path.read_text(encoding='utf-8')
     conn = sqlite3.connect(db_path)
     try:

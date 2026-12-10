@@ -2,6 +2,8 @@ services:
   rssf:
     build: .
     image: rssf:local
+    container_name: uemaia-rssf
+    user: "1000:1000"
     mem_limit: 256m
     restart: unless-stopped
     volumes:
@@ -21,6 +23,7 @@ services:
 
   litestream:
     image: litestream/litestream:0.5.11
+    user: "1000:1000"
     restart: unless-stopped
     volumes:
       - /opt/uemaia/data/rssf:/data
