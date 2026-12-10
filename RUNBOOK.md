@@ -34,7 +34,14 @@ docker compose -f compose.yml start rssf
 ```
 
 ## Import from MySQL dump
-Stop `rssf` and `litestream`. Load rows with explicit ids into SQLite. Verify `COUNT(*)`, `MIN/MAX(data_hora)` and `MAX(id)` against the dump. `sqlite_sequence` advances automatically after importing explicit ids (e.g. inserting 3/500/900 → next id 901), so no sequence reset is needed. Imported rows with NULL `data_hora` are kept in the table but not served by the time-series endpoints; reconcile `SELECT COUNT(*) FROM medicoes` vs `SELECT COUNT(*) FROM medicoes WHERE data_hora IS NOT NULL` after an import and decide whether to backfill or discard them.
+Use the tested importer:
+```bash
+python scripts/import_mysql_dump.py "/path/to/dump.sql"          # dry-run
+python scripts/import_mysql_dump.py "/path/to/dump.sql" --apply  # import
+```
+Stop `rssf` and `litestream` first. The script parses only `INSERT INTO \`medicoes\``, preserves explicit ids and `data_hora` verbatim, and verifies counts/min/max. `sqlite_sequence` advances automatically after importing explicit ids (e.g. inserting 3/500/900 → next id 901), so no sequence reset is needed.
+Do not import `medicoes_backup_horarios_20261106`; its rows are either already corrected in `medicoes` or no longer exist.
+Imported rows with NULL `data_hora` are kept in the table but not served by the time-series endpoints; reconcile `SELECT COUNT(*) FROM medicoes` vs `SELECT COUNT(*) FROM medicoes WHERE data_hora IS NOT NULL` after an import and decide whether to backfill or discard them.
 
 ## Verify replication
 `litestream status` is local-only and does not prove replication (it prints `ok` even with wrong Garage credentials).
