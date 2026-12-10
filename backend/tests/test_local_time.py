@@ -123,3 +123,9 @@ def test_round_trip_wall_time_to_utc():
                 os.remove(path + suffix)
             except FileNotFoundError:
                 pass
+
+
+def test_null_formatters():
+    from monitoring import database_datetime, database_iso_utc
+    assert database_datetime(None) is None
+    assert database_iso_utc(None) is None

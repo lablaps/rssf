@@ -102,6 +102,32 @@ class SQLiteIntegration(unittest.TestCase):
         self.assertEqual(response.get_json(), [
             {'day': '2026-04-12', 'count': 3}, {'day': '2026-04-10', 'count': 2}])
 
+    def test_null_data_hora_excluded(self):
+        self.conn.execute("INSERT INTO medicoes (id,data_hora,gateway_id,sensor_id,temp_ds1) VALUES (10,'2026-04-10 10:00:00','gateway_node_1',1,10)")
+        self.conn.execute("INSERT INTO medicoes (id,data_hora,gateway_id,sensor_id,temp_ds1) VALUES (11,'2026-04-10 10:30:00','gateway_node_1',1,20)")
+        self.conn.execute("INSERT INTO medicoes (id,data_hora,gateway_id,sensor_id,temp_ds1) VALUES (12,NULL,'gateway_node_1',1,30)")
+        self.conn.commit()
+        # /api/medicoes/<sensor_id>
+        r = self.client.get('/api/medicoes/1?gateway_id=gateway_node_1')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.get_json()), 2)
+        # period filter
+        r = self.client.get('/api/medicoes?inicio=2026-04-10T13:00:00Z&fim=2026-04-10T14:00:00Z&sensor_id=1&gateway_id=gateway_node_1')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.get_json()), 2)
+        # historico
+        r = self.client.get('/api/medicoes/historico?sensor_id=1&gateway_id=gateway_node_1')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.get_json()['total'], 2)
+        # csv
+        r = self.client.get('/api/medicoes/csv?sensor_id=1&gateway_id=gateway_node_1')
+        self.assertEqual(r.status_code, 200)
+        lines = r.get_data(as_text=True).splitlines()
+        self.assertEqual(len(lines), 3)  # header + 2 rows
+        # dashboard
+        r = self.client.get('/api/dashboard')
+        self.assertEqual(r.status_code, 200)
+
     def test_csv_export_ordering(self):
         rows = [(i, datetime(2026, 4, 10, 12, 0), 85, -127, 30.125, None, 32, 33, -44) for i in range(1, 5)]
         self.conn.executemany('INSERT INTO medicoes (id,data_hora,temp_ds1,temp_ds2,temp_ds3,temp_ds4,temp_ds5,temp_ds6,rssi,sensor_id,gateway_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',

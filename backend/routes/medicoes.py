@@ -255,7 +255,7 @@ def export_csv():
                 cursor.close()
             finally:
                 conn.close()
-        where = 'sensor_id = ? AND gateway_id IN (' + ','.join(['?'] * len(gateways)) + ')'
+        where = 'sensor_id = ? AND gateway_id IN (' + ','.join(['?'] * len(gateways)) + ') AND data_hora IS NOT NULL'
         params = [sensor_id, *gateways]
         if start is not None:
             where += ' AND data_hora BETWEEN ? AND ?'

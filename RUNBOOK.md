@@ -34,7 +34,7 @@ docker compose -f compose.yml start rssf
 ```
 
 ## Import from MySQL dump
-Stop `rssf` and `litestream`. Load rows with explicit ids into SQLite. Verify `COUNT(*)`, `MIN/MAX(data_hora)` and `MAX(id)` against the dump. `sqlite_sequence` advances automatically after importing explicit ids (e.g. inserting 3/500/900 → next id 901), so no sequence reset is needed.
+Stop `rssf` and `litestream`. Load rows with explicit ids into SQLite. Verify `COUNT(*)`, `MIN/MAX(data_hora)` and `MAX(id)` against the dump. `sqlite_sequence` advances automatically after importing explicit ids (e.g. inserting 3/500/900 → next id 901), so no sequence reset is needed. Imported rows with NULL `data_hora` are kept in the table but not served by the time-series endpoints; reconcile `SELECT COUNT(*) FROM medicoes` vs `SELECT COUNT(*) FROM medicoes WHERE data_hora IS NOT NULL` after an import and decide whether to backfill or discard them.
 
 ## Verify replication
 ```bash

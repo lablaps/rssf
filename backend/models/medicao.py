@@ -124,7 +124,7 @@ class MedicaoModel:
             conn = config.connect()
             cursor = conn.cursor()
 
-            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE sensor_id = ?"
+            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE sensor_id = ? AND data_hora IS NOT NULL"
             params = [sensor_id]
 
             gateway_values = gateway_query_values(sensor_id, gateway_id)
@@ -153,7 +153,7 @@ class MedicaoModel:
         try:
             conn = config.connect()
             cursor = conn.cursor()
-            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE data_hora BETWEEN ? AND ?"
+            sql = "SELECT id, data_hora, gateway_id, sensor_id, temp_ds1, temp_ds2, temp_ds3, temp_ds4, temp_ds5, temp_ds6, rssi FROM medicoes WHERE data_hora BETWEEN ? AND ? AND data_hora IS NOT NULL"
             params = [inicio, fim]
 
             if sensor_id:
@@ -192,7 +192,7 @@ class MedicaoModel:
                 INNER JOIN (
                     SELECT gateway_id, sensor_id, MAX(data_hora) AS ultima_data_hora
                     FROM medicoes
-                    WHERE 1 = 1
+                    WHERE 1 = 1 AND data_hora IS NOT NULL
             """
             params = []
             if sensor_id:
@@ -339,6 +339,7 @@ class MedicaoModel:
                 placeholders = ", ".join(["?"] * len(gateway_values))
                 conditions.append(f"gateway_id IN ({placeholders})")
                 params.extend(gateway_values)
+            conditions.append("data_hora IS NOT NULL")
             if conditions:
                 sql += " WHERE " + " AND ".join(conditions)
 
@@ -373,7 +374,7 @@ class MedicaoModel:
             cursor = conn.cursor()
             gateways = gateway_query_values(sensor_id, gateway_id)
             placeholders = ', '.join(['?'] * len(gateways))
-            where = f'sensor_id = ? AND gateway_id IN ({placeholders})'
+            where = f'sensor_id = ? AND gateway_id IN ({placeholders}) AND data_hora IS NOT NULL'
             params = [sensor_id, *gateways]
             if inicio and fim:
                 where += ' AND data_hora BETWEEN ? AND ?'

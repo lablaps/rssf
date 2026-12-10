@@ -26,6 +26,8 @@ SAO_LUIS = ZoneInfo('America/Fortaleza')
 
 def database_datetime(value):
     """Interpret naive MySQL DATETIME as Sao Luis, never as UTC."""
+    if value is None:
+        return None
     if isinstance(value, (bytes, bytearray)):
         value = value.decode('utf-8')
     if isinstance(value, str):
@@ -36,6 +38,8 @@ def database_datetime(value):
 
 
 def database_iso_utc(value):
+    if value is None:
+        return None
     return iso_utc(database_datetime(value))
 
 
