@@ -9,20 +9,41 @@ sudo install -m 0644 -o root -g root litestream.yml.example /etc/litestream.yml
 ```
 `rssf.env` must contain `RSSF_DB_PATH` (already forced in compose) plus `LAB_SENSOR_ID`, `LAB_GATEWAY_ID`, `STATUS_*`.
 
+`litestream.env` must define `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (Litestream 0.5 reads these for a custom S3 endpoint), bucket `rssf-backup`, prefix `prod`.
+
 ## Bootstrap database
+Run inside the container so the file is owned by 1000:1000:
 ```bash
-python backend/database/init_db.py
+docker compose -f compose.yml run --rm rssf python database/init_db.py
 ```
+Fallback if run on the host: `sudo chown 1000:1000 /opt/uemaia/data/rssf/rssf.db*`.
+
+Before `up`: `test -s /opt/uemaia/data/rssf/rssf.db || docker compose run --rm rssf python database/init_db.py`.
 
 ## Start compose
 ```bash
 docker compose -f compose.yml up -d
 ```
 
-## Litestream restore
+## Restore (container-side)
+Stop `rssf` and `litestream` before restore:
 ```bash
-litestream restore -config /etc/litestream.yml /data/rssf.db
+docker compose -f compose.yml stop rssf
+docker compose -f compose.yml run --rm litestream restore -config /etc/litestream.yml /data/rssf.db
+docker compose -f compose.yml start rssf
 ```
+
+## Import from MySQL dump
+Stop `rssf` and `litestream`. Load rows with explicit ids into SQLite. Verify `COUNT(*)`, `MIN/MAX(data_hora)` and `MAX(id)` against the dump. `sqlite_sequence` advances automatically after importing explicit ids (e.g. inserting 3/500/900 → next id 901), so no sequence reset is needed.
+
+## Verify replication
+```bash
+docker compose -f compose.yml run --rm litestream status
+```
+A silent Litestream is the main operational risk; check logs regularly.
+
+## Traefik route
+The route is provisioned in the devops repo (branch `feat/thermoasfalto-route`, commit `a41f142`) pointing to `http://uemaia-rssf:5000` with `secure-headers` + rate limit. No Traefik labels are needed in this compose.
 
 ## Integrity check
 ```sql

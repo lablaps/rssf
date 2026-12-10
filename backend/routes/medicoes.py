@@ -9,7 +9,6 @@ import io
 import config
 
 from config import DEFAULT_GATEWAY_ID
-import config
 from identity import canonical_gateway_id, gateway_query_values
 from models.medicao import MedicaoModel
 from monitoring import point_profile, status_for, utc_datetime, iso_utc, database_datetime, database_filter

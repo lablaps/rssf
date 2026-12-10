@@ -31,7 +31,7 @@ O rascunho anterior que somava 3h aos registros antigos foi removido. Nao deve s
 
 ## Validacao local
 
-Testes cobrem: historico do No 2 mantido, offsets sem conversao dupla, filtros que cruzam meia-noite, CSV de 1201 registros brutos, lote de 16 idades com passagem de dia, status pela idade zero, rejeicao de lote em gateways de campo/fallback, coexistencia com INSERT individual e repeticao segura do mesmo manifesto de correcao. Integracao MySQL exige banco descartavel *_test e RUN_MYSQL_INTEGRATION=1; mocks nao comprovam a execucao SQL em producao.
+Testes cobrem: historico do No 2 mantido, offsets sem conversao dupla, filtros que cruzam meia-noite, CSV de 1201 registros brutos, lote de 16 idades com passagem de dia, status pela idade zero, rejeicao de lote em gateways de campo/fallback, coexistencia com INSERT individual e repeticao segura do mesmo manifesto de correcao. Integracao SQLite exige banco descartavel *_test e RUN_SQLITE_INTEGRATION=1; mocks nao comprovam a execucao SQL em producao.
 
 ## Auditoria complementar de 06/11/2026
 

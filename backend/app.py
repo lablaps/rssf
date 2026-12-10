@@ -3,8 +3,13 @@ import os
 from flask import Flask
 from flask_cors import CORS
 from routes.medicoes import medicoes_bp
+import config
 
 app = Flask(__name__)
+
+# Fail fast if the database was never bootstrapped.
+_startup_conn = config.connect()
+_startup_conn.close()
 CORS(app)
 
 # Registrar as rotas

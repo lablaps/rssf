@@ -288,15 +288,15 @@ class TestPersistenceAndSchema(unittest.TestCase):
     def test_schema_e_migracao_aceitam_uint16(self):
         backend_dir = Path(__file__).resolve().parents[1]
         schema = (backend_dir / 'database' / 'schema.sql').read_text(encoding='utf-8')
-        migration = (backend_dir / 'database' / 'migrations' / '002_expand_sensor_id_to_uint16.sql').read_text(encoding='utf-8')
+        migration = (backend_dir / 'database' / 'migrations' / 'mysql-legacy' / '002_expand_sensor_id_to_uint16.sql').read_text(encoding='utf-8')
 
-        self.assertIn('sensor_id INTEGER NOT NULL CHECK (sensor_id BETWEEN 1 AND 65534)', schema)
+        self.assertIn('sensor_id INTEGER NOT NULL CHECK (sensor_id BETWEEN 0 AND 65535)', schema)
         self.assertIn('MODIFY COLUMN sensor_id SMALLINT UNSIGNED NOT NULL', migration)
 
     def test_schema_e_migracao_tem_indice_para_descoberta_recente(self):
         backend_dir = Path(__file__).resolve().parents[1]
         schema = (backend_dir / 'database' / 'schema.sql').read_text(encoding='utf-8')
-        migration = (backend_dir / 'database' / 'migrations' / '004_optimize_recent_collection_points.sql').read_text(encoding='utf-8')
+        migration = (backend_dir / 'database' / 'migrations' / 'mysql-legacy' / '004_optimize_recent_collection_points.sql').read_text(encoding='utf-8')
         expected_columns = '(sensor_id, gateway_id, data_hora, id)'
 
         self.assertIn('idx_medicoes_latest_point', schema)

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import config
 from identity import canonical_gateway_id, gateway_query_values
 from featured_periods import featured_periods
-from monitoring import database_iso_utc, point_profile
+from monitoring import database_iso_utc, database_datetime, point_profile
 
 SAO_LUIS = ZoneInfo('America/Fortaleza')
 
@@ -269,12 +269,8 @@ class MedicaoModel:
             raw = cursor.fetchall()
             rows = []
             for r in raw:
-                start = r[0]
-                end = r[1]
-                if isinstance(start, str):
-                    start = datetime.strptime(start, '%Y-%m-%d %H:%M:%S')
-                if isinstance(end, str):
-                    end = datetime.strptime(end, '%Y-%m-%d %H:%M:%S')
+                start = database_datetime(r[0])
+                end = database_datetime(r[1])
                 rows.append((start, end, r[2], r[3]))
             return featured_periods(rows, minimum_hours)
         finally:

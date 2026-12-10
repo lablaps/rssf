@@ -1,6 +1,6 @@
 # RSSF — Rede de Sensores Sem Fio
 
-Sistema IoT para monitoramento de temperatura utilizando comunicação LoRa, com coleta de dados via ESP32, armazenamento em banco MySQL e visualização via frontend web.
+Sistema IoT para monitoramento de temperatura utilizando comunicação LoRa, com coleta de dados via ESP32, armazenamento em banco SQLite e visualização via frontend web.
 
 > 🚧 Status: **Funcional mas incompleto** — infraestrutura de rede operacional, integração com frontend em andamento.
 
@@ -13,7 +13,7 @@ Sistema IoT para monitoramento de temperatura utilizando comunicação LoRa, com
         |
       LoRa
         |
-[Nó Receptor ESP32] ──── HTTP POST ────> [API Flask] ──> [MySQL]
+[Nó Receptor ESP32] ──── HTTP POST ────> [API Flask] ──> [SQLite]
                                                               |
                                                         [Frontend Web]
                                                         (Vercel)
@@ -55,7 +55,7 @@ rssf/
 | Firmware | ESP32 + PlatformIO / Arduino |
 | Comunicação | LoRa E220 |
 | Backend | Python + Flask |
-| Banco de dados | MySQL |
+| Banco de dados | SQLite |
 | Frontend | (submodule) — deploy no Vercel |
 
 ---
@@ -63,7 +63,7 @@ rssf/
 ## Pré-requisitos
 
 - Python 3.8+
-- MySQL rodando localmente
+- SQLite (arquivo local)
 - PlatformIO ou Arduino IDE
 - Git com suporte a submodules
 
@@ -86,7 +86,7 @@ cd rssf
 ### 2. Configurar o banco de dados
 
 ```bash
-mysql -u root -p < backend/database/schema.sql
+python backend/database/init_db.py
 ```
 
 ### 3. Configurar variáveis de ambiente (opcional)
@@ -94,10 +94,8 @@ mysql -u root -p < backend/database/schema.sql
 Crie um arquivo `.env` na pasta `backend/`:
 
 ```env
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=sua_senha
-DB_NAME=rssf
+RSSF_DB_PATH=/opt/uemaia/data/rssf/rssf.db
+RSSF_BUSY_TIMEOUT_MS=5000
 ```
 
 > Sem o `.env`, os valores padrão de `config.py` serão usados.
@@ -144,7 +142,7 @@ Abra a pasta `firmware/receptor/` ou `firmware/transmissor/` no PlatformIO e fa�
 
 - [x] Comunicação LoRa entre nós
 - [x] Recepção e envio HTTP para API
-- [x] Armazenamento no banco MySQL
+- [x] Armazenamento no banco SQLite
 - [ ] Integração frontend ↔ API
 - [ ] Autenticação na API
 - [ ] Dashboard de monitoramento em tempo real

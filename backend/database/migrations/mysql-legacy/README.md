@@ -1,0 +1,1 @@
+Legacy MySQL-only migrations. Not applicable to the SQLite schema. Kept for historical reference.

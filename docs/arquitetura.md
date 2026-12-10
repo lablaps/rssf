@@ -1,6 +1,6 @@
 # Documentação de Arquitetura do Projeto RSSF
 
-Esta documentação descreve a arquitetura do projeto de Rede de Sensores Sem Fio (RSSF) com base nos arquivos extraídos. O projeto monitora as temperaturas usando sensores DS18B20 e transmite os dados via LoRa para um dispositivo receptor que, por sua vez, envia para um servidor centralizado hospedado em uma API (Flask + MySQL).
+Esta documentação descreve a arquitetura do projeto de Rede de Sensores Sem Fio (RSSF) com base nos arquivos extraídos. O projeto monitora as temperaturas usando sensores DS18B20 e transmite os dados via LoRa para um dispositivo receptor que, por sua vez, envia para um servidor centralizado hospedado em uma API (Flask + SQLite).
 
 ---
 
@@ -12,12 +12,12 @@ rssf/
 ├── firmware/                        # Todo código embarcado (ESP32)
 │   ├── receptor/                    # Nó receptor (Conectado via LoRa e WiFi)
 │   └── transmissor/                 # Nó transmissor (Coleta dados de sensores)
-├── backend/                         # API Web construída em Python (Flask) e MySQL
+├── backend/                         # API Web construída em Python (Flask) e SQLite
 │   ├── app.py                       # Ponto de entrada da aplicação
 │   ├── requirements.txt             # Dependências de bibliotecas
 │   ├── config.py                    # Configurações do Banco de Dados
 │   ├── routes/                      # Rotas da API e Endpoints HTTP
-│   ├── models/                      # Camada de Regra de Negócio e persistência (MySQL)
+│   ├── models/                      # Camada de Regra de Negócio e persistência (SQLite)
 │   └── database/                    # Scripts SQL para inicializar ou resetar as tabelas
 ├── site/                            # Pasta para o frontend (página HTML/CSS/JS)
 └── docs/                            # Documentação do projeto (este arquivo e outros)
@@ -51,7 +51,7 @@ rssf/
 
 ### 3.1. Principais Módulos
 - **Flask**: Criação do serviço e roteamento da rede (porta 5000).
-- **MySQL Connector Python**: Gerencia a conexão com o banco de dados MySQL para armazenamento dos pacotes criados pelo sistema.
+- **sqlite3 (stdlib)**: Gerencia a conexão com o banco de dados SQLite para armazenamento dos pacotes criados pelo sistema.
 
 ### 3.2. Arquitetura Modular
 - `config.py`: Local para variáveis do banco (Host `localhost`, Database e senhas).
@@ -59,7 +59,7 @@ rssf/
 - `routes/medicoes.py`: Registra uma rota com controle de erro (`POST /api/salvar_dados`).
 - `app.py`: Realiza apenas a inicialização dos *blueprints* da aplicação Flask usando importações limpas.
 
-### 3.3. Banco de Dados MySQL (`database/schema.sql`)
+### 3.3. Banco de Dados SQLite (`database/schema.sql`)
 O banco principal chamado `rssf` armazena os dados sob demanda de tempo na tabela `medicoes` utilizando a base:
 1. `id` INT (Chave Primária)
 2. `data_hora` TIMESTAMP (Data de recebimento no servidor)

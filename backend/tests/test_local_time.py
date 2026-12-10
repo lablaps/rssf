@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from app import app
 import config
+from zoneinfo import ZoneInfo
 from models.medicao import MedicaoModel
 from monitoring import database_datetime, database_filter, database_iso_utc, status_for
 from test_batches import payload
@@ -16,7 +17,8 @@ def test_database_wall_time_round_trip_preserves_old_node_two():
     assert database_datetime(result['data_hora']).replace(tzinfo=None) == local
     assert result['temp_ds1'] == 41.625
     assert result['gateway_id'] == 'gateway_node_2'
-    assert config.DB_PATH.endswith('rssf.db') or True
+    from models.medicao import _sl_now_str
+    assert _sl_now_str() == datetime.now(ZoneInfo('America/Fortaleza')).replace(tzinfo=None).strftime('%Y-%m-%d %H:%M:%S')
 
 
 def test_offsets_are_not_applied_twice_and_filters_cross_midnight():
@@ -52,7 +54,8 @@ def test_field_and_lab_share_local_clock_but_only_lab_reconstructs():
         for sensor_id in (1, 44204):
             assert client.post('/api/salvar_dados', json={'senderAddress': sensor_id, 'temp_ds1': 30}).status_code == 201
             cursor.executemany.assert_not_called()
-            assert 'INSERT INTO medicoes' in cursor.execute.call_args.args[0]
+            assert 'data_hora' in cursor.execute.call_args.args[0]
+            assert 'CURRENT_TIMESTAMP' not in cursor.execute.call_args.args[0].upper()
         data = payload()
         data['senderAddress'] = 8900
         assert client.post('/api/salvar_dados', json=data).status_code == 201
@@ -80,3 +83,43 @@ def test_batches_require_explicit_lab_gateway_not_legacy_fallback():
                 data['gateway_id'] = gateway
             assert app.test_client().post('/api/salvar_dados', json=data).status_code == 400
         connect.assert_not_called()
+
+
+
+def test_round_trip_wall_time_to_utc():
+    import os
+    import sqlite3
+    import tempfile
+    from pathlib import Path
+    import config
+    from models.medicao import MedicaoModel, _sl_now, _sl_now_str
+    from monitoring import database_iso_utc
+    from datetime import datetime
+    from unittest.mock import patch
+
+    fd, path = tempfile.mkstemp(suffix='.db')
+    os.close(fd)
+    os.remove(path)
+    old = config.DB_PATH
+    config.DB_PATH = path
+    try:
+        conn = sqlite3.connect(path)
+        conn.executescript((Path(__file__).parents[1] / 'database' / 'schema.sql').read_text())
+        conn.commit()
+        conn.close()
+        fixed = datetime(2026, 11, 6, 1, 15)
+        with patch('models.medicao._sl_now', return_value=fixed), \
+             patch('models.medicao._sl_now_str', return_value=fixed.strftime('%Y-%m-%d %H:%M:%S')), \
+             patch.multiple('config', LAB_SENSOR_ID='', LAB_GATEWAY_ID='gateway_lab_01'):
+            MedicaoModel.salvar({'senderAddress': 1, 'temp_ds1': 30}, 'gateway_node_1')
+        conn = sqlite3.connect(path)
+        raw = conn.execute('SELECT data_hora FROM medicoes').fetchone()[0]
+        conn.close()
+        assert database_iso_utc(raw) == '2026-11-06T04:15:00Z'
+    finally:
+        config.DB_PATH = old
+        for suffix in ('', '-wal', '-shm'):
+            try:
+                os.remove(path + suffix)
+            except FileNotFoundError:
+                pass

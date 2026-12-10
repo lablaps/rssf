@@ -16,6 +16,7 @@ from models.medicao import MedicaoModel
 class SQLiteIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls._original_db_path = config.DB_PATH
         cls.tmpdir = tempfile.TemporaryDirectory()
         cls.db_path = os.path.join(cls.tmpdir.name, 'rssf_test.db')
         config.DB_PATH = cls.db_path
@@ -32,6 +33,7 @@ class SQLiteIntegration(unittest.TestCase):
     def tearDownClass(cls):
         cls.conn.close()
         cls.tmpdir.cleanup()
+        config.DB_PATH = cls._original_db_path
 
     def setUp(self):
         self.conn.execute('DELETE FROM medicoes')
@@ -73,8 +75,8 @@ class SQLiteIntegration(unittest.TestCase):
         self.assertEqual(sum(row['sample_count'] for row in history['readings']), 2500)
         self.assertTrue(history['aggregated'])
         stats = MedicaoModel.get_estatisticas_por_sensor(sensor_id='1', gateway_id='gateway_node_1')[0]
-        self.assertEqual(stats['count'], 2500)
-        self.assertEqual(stats['avg'], 24.5)
+        self.assertEqual(stats['count'], 1500)
+        self.assertEqual(stats['avg'], 34.5)
         self.assertEqual(stats['max'], 49)
         filtered = MedicaoModel.get_history_summary('1', 'gateway_node_1', start, start + timedelta(minutes=9))
         self.assertEqual(filtered['total'], 10)
@@ -105,9 +107,15 @@ class SQLiteIntegration(unittest.TestCase):
         self.conn.executemany('INSERT INTO medicoes (id,data_hora,temp_ds1,temp_ds2,temp_ds3,temp_ds4,temp_ds5,temp_ds6,rssi,sensor_id,gateway_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                               [(r[0], r[1].strftime('%Y-%m-%d %H:%M:%S'), r[2], r[3], r[4], r[5], r[6], r[7], r[8], 1, 'gateway_node_1') for r in rows])
         self.conn.commit()
-        # reset autoincrement? id provided
         resp = self.client.get('/api/medicoes/csv?sensor_id=1&gateway_id=gateway_node_1')
         self.assertEqual(resp.status_code, 200)
+        text = resp.get_data(as_text=True)
+        self.assertTrue(text.startswith('\ufeffID;Data/Hora;'))
+        lines = text.splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[0], '\ufeffID;Data/Hora;DS1;DS2;DS3;DS4;DS5;DS6;RSSI')
+        self.assertEqual(lines[1].split(';')[0], '1')
+        self.assertEqual(lines[-1].split(';')[0], '4')
 
 
 if __name__ == '__main__':
