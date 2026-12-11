@@ -64,6 +64,11 @@ shows the newest LTX timestamp.
 ## Traefik route
 The route is provisioned in the devops repo (branch `feat/thermoasfalto-route`) for `rssf-api.lapslab.com.br` pointing to `http://uemaia-rssf:5000`, with `secure-headers` + rate limit. No Traefik labels are needed in this compose. The ESP32 receivers must be reflashed with `https://rssf-api.lapslab.com.br` once the host resolves. The frontend lives at `rssf.lapslab.com.br` on Vercel and talks to this API via `VITE_API_BASE_URL`.
 
+## Limites conhecidos
+- Rate limit no edge (Traefik): **20 req/s por IP**.
+- `POST /api/salvar_dados` continua **sem autenticação**; a proteção contra payload abusivo é só o `MAX_CONTENT_LENGTH` de 64 KB da API. Fechar isso depende do reflash do firmware, que deve enviar um token.
+- Não adicione `read_only: true` nos serviços: o gunicorn precisa escrever em `/tmp` (hoje montado como tmpfs de 32 MB).
+
 ## Integrity check
 ```sql
 PRAGMA integrity_check;

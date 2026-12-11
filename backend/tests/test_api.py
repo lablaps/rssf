@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from app import app
+import config
 from config import DEFAULT_GATEWAY_ID, STATUS_OFFLINE_MINUTES
 from identity import canonical_gateway_id, gateway_query_values
 from models.medicao import MedicaoModel
@@ -134,6 +135,34 @@ class TestSalvarDados(unittest.TestCase):
         for payload in invalid_payloads:
             with self.subTest(payload=payload):
                 self.assertEqual(self.client.post('/api/salvar_dados', json=payload).status_code, 400)
+
+
+class TestPayloadSizeLimit(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def _row_count(self):
+        conn = config.connect()
+        try:
+            return conn.execute('SELECT COUNT(*) FROM medicoes').fetchone()[0]
+        finally:
+            conn.close()
+
+    def test_payload_acima_de_64_kb_e_rejeitado_sem_inserir(self):
+        before = self._row_count()
+
+        response = self.client.post('/api/salvar_dados', json={
+            'senderAddress': 44204,
+            'gateway_id': 'gateway_node_2',
+            'temp_ds1': 28.4,
+            'padding': 'x' * 200_000,
+        })
+
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(
+            response.get_json(), {'success': False, 'error': 'Payload muito grande'}
+        )
+        self.assertEqual(self._row_count(), before)
 
 
 class TestLeiturasGet(unittest.TestCase):

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request, current_app
 from flask import Response, stream_with_context
+from werkzeug.exceptions import HTTPException
 import csv
 import io
 import config
@@ -120,6 +121,9 @@ def api_salvar_dados():
                 'sensor_id': sender,
                 'gateway_id': gateway_id,
             }), 201
+    except HTTPException:
+        # Let payload-size (413) and other HTTP errors reach their handlers.
+        raise
     except Exception:
         current_app.logger.exception('Falha ao persistir medicoes')
         return jsonify({'success': False, 'error': 'Erro interno no servidor'}), 500
